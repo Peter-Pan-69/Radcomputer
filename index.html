@@ -83,6 +83,15 @@ input[type=text],textarea,select{width:100%;background:#1a232e;color:#e8eef5;bor
       <div class="card"><h3>ClimbPro</h3>
         <div class="muted">Lade eine GPX-Route. Die App erkennt automatisch die Anstiege (ab 500 m Länge und 3 % Durchschnitt) und zeigt sie unterwegs wie ClimbPro an.</div>
         <div class="btns"><label class="btn pri" style="text-align:center">GPX-Route laden<input type="file" id="gpxIn" hidden></label><button class="btn" id="bRouteDel">Route entfernen</button></div>
+        <details style="margin-top:10px"><summary class="muted">Alternative: Route per Adresse laden</summary>
+          <div class="muted" style="margin:6px 0">Lege die GPX-Datei in dein GitHub-Repository (neben index.html) und gib hier den Dateinamen ein, z. B. <b>route.gpx</b>.</div>
+          <div class="btns"><input type="text" id="gpxUrl" placeholder="route.gpx" autocapitalize="off" autocorrect="off"><button class="btn pri small" id="bGpxUrl">Laden</button></div>
+        </details>
+        <details style="margin-top:10px"><summary class="muted">Alternative: GPX-Text einfügen</summary>
+          <div class="muted" style="margin:6px 0">Öffne die Datei in der Dateien-App, kopiere den gesamten Text und füge ihn hier ein.</div>
+          <textarea id="gpxTxt" rows="4" placeholder="<?xml ... <gpx> ..."></textarea>
+          <div class="btns"><button class="btn pri" id="bGpxTxt">Text laden</button></div>
+        </details>
       </div>
       <div id="climbBody"></div>
     </section>
@@ -614,6 +623,17 @@ $('gpxIn').onchange=async e=>{
   try{await loadRoute(await f.text(),f.name.replace(/\.[^.]+$/,''));toast('Route geladen: '+R.climbs.length+' Anstiege');}
   catch(err){toast('GPX-Fehler: '+err.message,4000);}
   e.target.value='';
+};
+$('bGpxUrl').onclick=async()=>{
+  const u=$('gpxUrl').value.trim();if(!u)return;
+  try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('Datei nicht gefunden ('+r.status+')');
+    await loadRoute(await r.text(),u.split('/').pop().replace(/\.[^.]+$/,''));toast('Route geladen: '+R.climbs.length+' Anstiege');}
+  catch(err){toast('Fehler: '+err.message,4000);}
+};
+$('bGpxTxt').onclick=async()=>{
+  const t=$('gpxTxt').value.trim();if(!t)return;
+  try{await loadRoute(t,'Eingefügte Route');$('gpxTxt').value='';toast('Route geladen: '+R.climbs.length+' Anstiege');}
+  catch(err){toast('GPX-Fehler: '+err.message,4000);}
 };
 $('bRouteDel').onclick=async()=>{R=null;CP={idx:null,off:false,key:'',warned:{},lastGlobal:0};await DB.del('kv','route');renderClimbTab();mapRoute();};
 function cpMatch(fix){

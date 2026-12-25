@@ -82,7 +82,7 @@ input[type=text],textarea,select{width:100%;background:#1a232e;color:#e8eef5;bor
     <section class="view" id="view-climb">
       <div class="card"><h3>ClimbPro</h3>
         <div class="muted">Lade eine GPX-Route. Die App erkennt automatisch die Anstiege (ab 500 m Länge und 3 % Durchschnitt) und zeigt sie unterwegs wie ClimbPro an.</div>
-        <div class="btns"><label class="btn pri" style="text-align:center">GPX-Route laden<input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" hidden></label><button class="btn" id="bRouteDel">Route entfernen</button></div>
+        <div class="btns"><label class="btn pri" style="text-align:center">GPX-Route laden<input type="file" id="gpxIn" hidden></label><button class="btn" id="bRouteDel">Route entfernen</button></div>
       </div>
       <div id="climbBody"></div>
     </section>
@@ -420,13 +420,19 @@ $('bEdit').onclick=()=>{const v=$('view-live');v.classList.toggle('edit');$('bEd
 const SENS={hr:{svc:'heart_rate',chr:'heart_rate_measurement',dev:null,st:'none',bat:null,manual:false,tries:0},
             pw:{svc:'cycling_power',chr:'cycling_power_measurement',dev:null,st:'none',bat:null,manual:false,tries:0}};
 const hasBT=!!navigator.bluetooth;
-async function btConnect(kind){
+async function btConnect(kind,all){
   if(!hasBT){toast('Kein Web Bluetooth – bitte Bluefy nutzen');return;}
   try{
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SENS[kind].svc]}],optionalServices:['battery_service']});
+    const opt=all?{acceptAllDevices:true,optionalServices:[SENS[kind].svc,'battery_service']}
+                 :{filters:[{services:[SENS[kind].svc]}],optionalServices:['battery_service']};
+    const dev=await navigator.bluetooth.requestDevice(opt);
     localStorage.setItem('rc_dev_'+kind,dev.id);
     btAttach(kind,dev);
-  }catch(e){if(e.name!=='NotFoundError')toast('Verbindung fehlgeschlagen: '+e.message);}
+  }catch(e){
+    const n=(e&&e.name)||'',m=(e&&e.message)||String(e);
+    if(n==='NotFoundError'&&!all){toast('Kein passendes Gerät gefunden. Versuche „Alle Geräte suchen“.',5000);}
+    else if(n!=='NotFoundError')toast('Verbindung fehlgeschlagen: '+(n?n+' – ':'')+m,7000);
+  }
 }
 function btAttach(kind,dev){
   const s=SENS[kind];s.dev=dev;s.manual=false;s.tries=0;
@@ -451,7 +457,7 @@ async function btOpen(kind){
       const rd=async()=>{s.bat=(await bc.readValue()).getUint8(0);renderDev();};await rd();
       try{await bc.startNotifications();bc.addEventListener('characteristicvaluechanged',e=>{s.bat=e.target.value.getUint8(0);renderDev();});}catch(_){}}catch(_){}
   }catch(e){
-    s.st='lost';s.tries++;
+    s.st='lost';s.tries++;s.err=((e&&e.name)||'')+' '+((e&&e.message)||String(e));
     if(!s.manual)setTimeout(()=>btOpen(kind),Math.min(10000,2000+s.tries*1500));
   }
   renderDev();
@@ -472,12 +478,12 @@ function renderDev(){
   const cls={none:'',connecting:'wait',connected:'ok',lost:'bad'};
   ['hr','pw'].forEach(k=>{
     const s=SENS[k];
-    $(k==='hr'?'devHr':'devPw').innerHTML='<div class="row"><span><span class="dot '+cls[s.st]+'" style="display:inline-block"></span> '+esc(s.dev?s.dev.name||'Gerät':'—')+'</span><span class="muted">'+names[s.st]+(s.bat!=null?' · Akku '+s.bat+' %':'')+'</span></div>'+
-      '<div class="btns"><button class="btn pri" data-a="c" data-k="'+k+'">'+(s.dev?'Anderes Gerät':'Verbinden')+'</button>'+(s.st!=='none'?'<button class="btn" data-a="d" data-k="'+k+'">Trennen</button>':'')+'</div>';
+    $(k==='hr'?'devHr':'devPw').innerHTML='<div class="row"><span><span class="dot '+cls[s.st]+'" style="display:inline-block"></span> '+esc(s.dev?s.dev.name||'Gerät':'—')+'</span><span class="muted">'+names[s.st]+(s.bat!=null?' · Akku '+s.bat+' %':'')+'</span></div>'+(s.st==='lost'&&s.err?'<div class="muted">Letzter Fehler: '+esc(s.err)+'</div>':'')+
+      '<div class="btns"><button class="btn pri" data-a="c" data-k="'+k+'">'+(s.dev?'Anderes Gerät':'Verbinden')+'</button><button class="btn" data-a="all" data-k="'+k+'">Alle Geräte suchen</button>'+(s.st!=='none'?'<button class="btn" data-a="d" data-k="'+k+'">Trennen</button>':'')+'</div>';
     const t=k==='hr'?'dHr':'dPw';$(t).className='dot '+cls[s.st];
   });
 }
-document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;b.dataset.a==='c'?btConnect(b.dataset.k):btDisconnect(b.dataset.k);});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='c')btConnect(b.dataset.k);else if(b.dataset.a==='all')btConnect(b.dataset.k,true);else btDisconnect(b.dataset.k);});
 
 /* --- GPS --- */
 function startGPS(){

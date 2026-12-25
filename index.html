@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f14">
+<title>RadComputer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b0f14;color:#e8eef5;font:16px -apple-system,system-ui,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#chips{display:flex;gap:8px;padding:6px 10px;font-size:12px;color:#9fb0c3;align-items:center}
+.chip{display:flex;align-items:center;gap:5px;background:#141b24;border-radius:20px;padding:3px 9px}
+.dot{width:9px;height:9px;border-radius:50%;background:#555}
+.dot.ok{background:#3ddc84}.dot.wait{background:#ffb300}.dot.bad{background:#e53935}
+#views{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;display:none;overflow:auto;padding:0 10px 10px;-webkit-overflow-scrolling:touch}
+.view.on{display:block}
+#view-live.on{display:flex;flex-direction:column}
+#view-map.on{padding:0}
+#tabs{display:flex;background:#10161e;border-top:1px solid #1d2733;padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;background:none;border:0;color:#7d8fa3;padding:10px 0 8px;font-size:12px}
+#tabs button.on{color:#4fc3f7}
+#tabs button span{display:block;font-size:20px;line-height:1.1}
+.hdr{display:flex;justify-content:space-between;align-items:baseline;padding:2px 4px 6px}
+#timer{font-size:46px;font-weight:700;font-variant-numeric:tabular-nums}
+#state{font-size:13px;color:#9fb0c3}
+#tiles{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:8px}
+.tile{background:#141b24;border-radius:14px;padding:8px 12px;display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden}
+.tile .l{font-size:12px;color:#8aa0b6;text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-size:clamp(34px,13vw,72px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.tile .u{font-size:13px;color:#8aa0b6;text-align:right}
+.edit .tile{outline:2px dashed #4fc3f7}
+.btns{display:flex;gap:8px;padding-top:8px}
+.btn{flex:1;border:0;border-radius:12px;padding:14px 6px;font-size:17px;font-weight:600;background:#1f2a37;color:#e8eef5}
+.btn.go{background:#2e7d32}.btn.stop{background:#b71c1c}.btn.pri{background:#0277bd}.btn.small{padding:8px 10px;font-size:14px;flex:none}
+.btn:disabled{opacity:.4}
+.card{background:#141b24;border-radius:14px;padding:12px;margin:8px 0}
+.card h3{margin:0 0 8px;font-size:15px;color:#9fd4f0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0}
+.muted{color:#8aa0b6;font-size:13px}
+.warn{background:#4e2a00;color:#ffcc80;border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
+#cp{background:#141b24;border-radius:14px;padding:8px 12px;margin-bottom:8px;display:none}
+#cp .t{font-weight:700;font-size:15px}
+#cp .s{display:flex;gap:14px;font-size:14px;margin:3px 0;flex-wrap:wrap}
+#cp .s b{font-size:17px}
+canvas.prof{width:100%;height:56px;display:block}
+canvas.chart{width:100%;height:110px;display:block}
+.list .it{background:#141b24;border-radius:12px;padding:10px 12px;margin:8px 0}
+.list .it .a{font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid3 div{background:#1a232e;border-radius:10px;padding:7px 8px}
+.grid3 .k{font-size:11px;color:#8aa0b6}.grid3 .x{font-size:18px;font-weight:600}
+#detail{position:fixed;inset:0;background:#0b0f14;z-index:50;display:none;overflow:auto;padding:calc(env(safe-area-inset-top) + 8px) 10px 30px}
+#modal{position:fixed;inset:0;background:#000a;z-index:60;display:none;align-items:center;justify-content:center}
+#modal .box{background:#141b24;border-radius:14px;padding:12px;max-height:80%;overflow:auto;width:86%}
+#modal .box div{padding:10px;border-bottom:1px solid #1f2a37}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#263544;padding:10px 16px;border-radius:20px;z-index:70;display:none;font-size:14px;max-width:90%}
+input[type=text],textarea,select{width:100%;background:#1a232e;color:#e8eef5;border:1px solid #2a3846;border-radius:8px;padding:8px;font-size:16px}
+#map{width:100%;height:100%}
+.leaflet-container{background:#1a232e}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="chips">
+    <div class="chip"><span class="dot" id="dHr"></span><span id="tHr">Puls</span></div>
+    <div class="chip"><span class="dot" id="dPw"></span><span id="tPw">Watt</span></div>
+    <div class="chip"><span class="dot" id="dGps"></span><span id="tGps">GPS</span></div>
+  </div>
+  <div id="views">
+    <section class="view on" id="view-live">
+      <div class="hdr"><div id="timer">0:00</div><div style="text-align:right"><div id="state">Bereit</div><button class="btn small" id="bEdit">Felder</button></div></div>
+      <div id="cp"></div>
+      <div id="tiles"></div>
+      <div class="btns"><button class="btn go" id="bStart">Start</button><button class="btn" id="bLap" disabled>Runde</button><button class="btn stop" id="bStop" disabled>Stopp</button></div>
+    </section>
+    <section class="view" id="view-map"><div id="map"></div></section>
+    <section class="view" id="view-climb">
+      <div class="card"><h3>ClimbPro</h3>
+        <div class="muted">Lade eine GPX-Route. Die App erkennt automatisch die Anstiege (ab 500 m Länge und 3 % Durchschnitt) und zeigt sie unterwegs wie ClimbPro an.</div>
+        <div class="btns"><label class="btn pri" style="text-align:center">GPX-Route laden<input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" hidden></label><button class="btn" id="bRouteDel">Route entfernen</button></div>
+      </div>
+      <div id="climbBody"></div>
+    </section>
+    <section class="view" id="view-hist"><div id="histBody" class="list"></div></section>
+    <section class="view" id="view-dev">
+      <div id="btWarn" class="warn" style="display:none">Web Bluetooth ist in diesem Browser nicht verfügbar. Öffne diese Seite im Browser <b>Bluefy</b> (kostenlos im App Store), Safari unterstützt kein Web Bluetooth.</div>
+      <div class="card"><h3>Pulsmesser (Fenix 6X)</h3><div id="devHr"></div>
+        <div class="muted">Auf der Fenix: Einstellungen → Sensoren &amp; Zubehör → Pulsmessung am Handgelenk → Herzfrequenz übertragen. Die Uhr bleibt dabei in dieser Ansicht aktiv.</div></div>
+      <div class="card"><h3>Leistungsmesser (Garmin Rally)</h3><div id="devPw"></div>
+        <div class="muted">Kurbel kurz drehen, damit der Sensor aufwacht. Die Rally verbindet sich nur mit einem Gerät gleichzeitig: Garmin Connect und Radcomputer vorher trennen oder ausschalten.</div></div>
+      <div class="card"><h3>Einstellungen</h3>
+        <div class="row"><span>Anzahl Datenfelder</span><select id="sNum" style="width:90px"><option>4</option><option>6</option><option>8</option></select></div>
+        <div class="row"><span>Sprachansagen (ClimbPro)</span><input type="checkbox" id="sSpeak"></div>
+        <div class="row"><span>Rundenanzeige per Tipp auf „Felder“ ändern</span></div>
+      </div>
+      <div class="card"><h3>Info</h3><div class="muted">Die Aufzeichnung läuft nur bei geöffnetem Display zuverlässig: App im Vordergrund lassen und Display an (Bildschirmsperre wird, wenn möglich, verhindert). Höhenwerte kommen vom GPS und schwanken stärker als bei einem Barometer.</div></div>
+    </section>
+  </div>
+  <nav id="tabs">
+    <button data-v="live" class="on"><span>⏱</span>Live</button>
+    <button data-v="map"><span>🗺</span>Karte</button>
+    <button data-v="climb"><span>⛰</span>ClimbPro</button>
+    <button data-v="hist"><span>📋</span>Verlauf</button>
+    <button data-v="dev"><span>📡</span>Geräte</button>
+  </nav>
+</div>
+<div id="detail"></div>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script id="core">
+/* ===== Kernlogik (ohne DOM, wird auch in Tests geladen) ===== */
+function haversine(a,b){
+  const R=6371000,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lon-a.lon)*t;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+/* --- Bluetooth-Parser --- */
+function parseHRData(dv){
+  const f=dv.getUint8(0);
+  return (f&1)?dv.getUint16(1,true):dv.getUint8(1);
+}
+function parsePowerData(dv){
+  const flags=dv.getUint16(0,true), power=dv.getInt16(2,true);
+  let o=4, bal=null, crank=null;
+  if(flags&1){bal=dv.getUint8(o)/2;o+=1;}
+  if(flags&4)o+=2;
+  if(flags&16)o+=6;
+  if(flags&32 && dv.byteLength>=o+4){crank={revs:dv.getUint16(o,true),time:dv.getUint16(o+2,true)};}
+  return {power,bal,crank};
+}
+/* Kadenz aus Kurbeldaten; st = Zustandsobjekt {revs,time,at,cad} */
+function crankCadence(st,crank,now){
+  if(!st.init){st.init=true;st.revs=crank.revs;st.time=crank.time;st.at=now;st.cad=null;return st.cad;}
+  const dr=(crank.revs-st.revs)&0xFFFF, dt=(crank.time-st.time)&0xFFFF;
+  if(dr>0 && dt>0){
+    const c=dr*1024*60/dt;
+    if(c<=250){st.cad=Math.round(c);}
+    st.revs=crank.revs;st.time=crank.time;st.at=now;
+  }
+  return st.cad;
+}
+/* --- GPX lesen --- */
+function parseGPX(text){
+  const nm=/<(?:trk|rte)\b[^>]*>[\s\S]*?<name>([^<]*)<\/name>/.exec(text)||/<metadata>[\s\S]*?<name>([^<]*)<\/name>/.exec(text);
+  const name=nm?nm[1].replace(/&amp;/g,'&').trim():'Route';
+  const out=[];
+  const re=/<(trkpt|rtept)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/g; let m;
+  while((m=re.exec(text))){
+    const lat=/lat\s*=\s*["']([-\d.eE+]+)["']/.exec(m[2]), lon=/lon\s*=\s*["']([-\d.eE+]+)["']/.exec(m[2]);
+    if(!lat||!lon)continue;
+    const el=m[4]?/<ele>\s*([-\d.eE+]+)\s*<\/ele>/.exec(m[4]):null;
+    out.push({lat:+lat[1],lon:+lon[1],ele:el?+el[1]:null});
+  }
+  return {name,pts:out};
+}
+/* --- Route aufbereiten: 10-m-Raster, Höhe geglättet --- */
+function buildRoute(raw,name){
+  const n=raw.length; if(n<2)throw new Error('Zu wenige Punkte in der GPX-Datei');
+  const cum=[0]; for(let i=1;i<n;i++)cum[i]=cum[i-1]+haversine(raw[i-1],raw[i]);
+  const total=cum[n-1]; if(total<100)throw new Error('Route ist kürzer als 100 m');
+  const withEle=raw.filter(p=>p.ele!=null&&isFinite(p.ele)).length;
+  const hasEle=withEle>n*0.8;
+  let last=null; const ele=raw.map(p=>{if(p.ele!=null&&isFinite(p.ele))last=p.ele;return last;});
+  if(hasEle){const f=ele.find(v=>v!=null);for(let i=0;i<n&&ele[i]==null;i++)ele[i]=f;}
+  const step=10, pts=[]; let k=0;
+  for(let d=0;d<total+step;d+=step){
+    const dd=Math.min(d,total); if(pts.length&&dd-pts[pts.length-1].d<1)break;
+    while(k<n-2&&cum[k+1]<dd)k++;
+    const seg=cum[k+1]-cum[k], f=seg>0?Math.min(1,Math.max(0,(dd-cum[k])/seg)):0;
+    pts.push({d:dd,lat:raw[k].lat+(raw[k+1].lat-raw[k].lat)*f,lon:raw[k].lon+(raw[k+1].lon-raw[k].lon)*f,
+      e:hasEle?ele[k]+(ele[k+1]-ele[k])*f:0});
+  }
+  if(hasEle){
+    const W=4,src=pts.map(p=>p.e);
+    for(let i=0;i<pts.length;i++){let s=0,c=0;for(let j=Math.max(0,i-W);j<=Math.min(pts.length-1,i+W);j++){s+=src[j];c++;}pts[i].e=s/c;}
+  }
+  let asc=0,desc=0;
+  if(hasEle)for(let i=1;i<pts.length;i++){const x=pts[i].e-pts[i-1].e;if(x>0)asc+=x;else desc-=x;}
+  const R={name:name||'Route',total:pts[pts.length-1].d,hasEle,pts,asc,desc,climbs:[]};
+  if(hasEle)R.climbs=detectClimbs(pts);
+  markClimbs(R);
+  return R;
+}
+function slopeAt(P,i,w){
+  const a=Math.max(0,i-w),b=Math.min(P.length-1,i+w); if(b<=a)return 0;
+  return (P[b].e-P[a].e)/(P[b].d-P[a].d)*100;
+}
+/* ClimbPro-Erkennung: >=500 m, >=3 % Durchschnitt, Dellen bis 10 m werden toleriert */
+function detectClimbs(P,opt){
+  opt=opt||{};const DIP=opt.dip||10,MINLEN=opt.minLen||500,MING=opt.minGrade||3;
+  const n=P.length,out=[];let i=0;
+  while(i<n-1){
+    let pk=i;
+    for(let j=i+1;j<n;j++){if(P[j].e>P[pk].e)pk=j;else if(P[pk].e-P[j].e>DIP)break;}
+    if(pk===i){i++;continue;}
+    const scan=pk;
+    let st=i;for(let j=i;j<=pk;j++)if(P[j].e<P[st].e)st=j;
+    // flache Randbereiche (<2 % auf 200 m) abschneiden
+    const W=10,FLAT=2;
+    while(st+W<pk&&(P[st+W].e-P[st].e)/(P[st+W].d-P[st].d)*100<FLAT)st++;
+    while(pk-W>st&&(P[pk].e-P[pk-W].e)/(P[pk].d-P[pk-W].d)*100<FLAT)pk--;
+    const len=P[pk].d-P[st].d,gain=P[pk].e-P[st].e,g=len>0?gain/len*100:0;
+    if(len>=MINLEN&&g>=MING){
+      let mx=0;for(let j=st;j<=pk;j++)mx=Math.max(mx,slopeAt(P,j,5));
+      out.push({s:st,e:pk,ds:P[st].d,de:P[pk].d,len,gain,grade:g,maxGrade:mx});
+    }
+    i=scan;
+  }
+  return out;
+}
+function markClimbs(R){
+  R.pts.forEach(p=>p.c=0);
+  R.climbs.forEach((c,k)=>{for(let i=c.s;i<=c.e;i++)R.pts[i].c=k+1;});
+}
+/* --- Aktivität zusammenfassen --- */
+function summarize(a){
+  const S=a.samples,t=a.tot||{};
+  let hrS=0,hrN=0,hrM=0,pwS=0,pwN=0,pwM=0,cS=0,cN=0,cM=0,vM=0;
+  for(const s of S){
+    if(s.hr!=null){hrS+=s.hr;hrN++;if(s.hr>hrM)hrM=s.hr;}
+    if(s.pw!=null){pwS+=s.pw;pwN++;if(s.pw>pwM)pwM=s.pw;}
+    if(s.cad!=null&&s.cad>0){cS+=s.cad;cN++;if(s.cad>cM)cM=s.cad;}
+    if(s.spd!=null&&s.spd>vM)vM=s.spd;
+  }
+  const mov=t.mov||t.timer||0;
+  return {dist:t.dist||0,timer:t.timer||0,mov,elapsed:t.elapsed||t.timer||0,asc:t.asc||0,desc:t.desc||0,
+    hrAvg:hrN?hrS/hrN:null,hrMax:hrN?hrM:null,pwAvg:pwN?pwS/pwN:null,pwMax:pwN?pwM:null,
+    cadAvg:cN?cS/cN:null,cadMax:cN?cM:null,spdAvg:mov>0?(t.dist||0)/mov:0,spdMax:vM};
+}
+/* --- GPX schreiben --- */
+function xmlEsc(s){return String(s==null?'':s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));}
+function buildGPX(a){
+  let x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="RadComputer" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">\n';
+  x+='<metadata><time>'+new Date(a.start).toISOString()+'</time></metadata>\n<trk><name>'+xmlEsc(a.name)+'</name><type>cycling</type><trkseg>\n';
+  for(const s of a.samples){
+    if(s.lat==null||s.lon==null)continue;
+    x+='<trkpt lat="'+s.lat.toFixed(7)+'" lon="'+s.lon.toFixed(7)+'">';
+    if(s.alt!=null)x+='<ele>'+s.alt.toFixed(1)+'</ele>';
+    x+='<time>'+new Date(s.t).toISOString()+'</time>';
+    if(s.hr!=null||s.cad!=null||s.pw!=null){
+      x+='<extensions>';
+      if(s.pw!=null)x+='<power>'+Math.round(s.pw)+'</power>';
+      if(s.hr!=null||s.cad!=null){x+='<gpxtpx:TrackPointExtension>';
+        if(s.hr!=null)x+='<gpxtpx:hr>'+Math.round(s.hr)+'</gpxtpx:hr>';
+        if(s.cad!=null)x+='<gpxtpx:cad>'+Math.round(s.cad)+'</gpxtpx:cad>';
+        x+='</gpxtpx:TrackPointExtension>';}
+      x+='</extensions>';
+    }
+    x+='</trkpt>\n';
+  }
+  return x+'</trkseg></trk></gpx>\n';
+}
+/* --- FIT schreiben --- */
+const FIT_CRC=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
+function crc16(crc,b){
+  let tmp=FIT_CRC[crc&0xF];crc=(crc>>4)&0x0FFF;crc=crc^tmp^FIT_CRC[b&0xF];
+  tmp=FIT_CRC[crc&0xF];crc=(crc>>4)&0x0FFF;crc=crc^tmp^FIT_CRC[(b>>4)&0xF];return crc;
+}
+function buildFIT(a){
+  const B=[];
+  const u8=v=>B.push(v&255),u16=v=>{u8(v);u8(v>>8);},u32=v=>{v=v>>>0;u16(v&0xFFFF);u16(v>>>16);};
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const ts=ms=>Math.floor(ms/1000)-631065600;
+  const def=(loc,gl,f)=>{u8(0x40|loc);u8(0);u8(0);u16(gl);u8(f.length);f.forEach(x=>{u8(x[0]);u8(x[1]);u8(x[2]);});};
+  const E=0x00,U8=0x02,U16=0x84,S32=0x85,U32=0x86;
+  const S=a.samples; if(!S.length)throw new Error('Keine Daten');
+  const sum=summarize(a), sc=2147483648/180;
+  const tStart=S[0].t,tEnd=S[S.length-1].t;
+  // file_id
+  def(0,0,[[0,1,E],[1,2,U16],[2,2,U16],[4,4,U32]]);
+  u8(0);u8(4);u16(255);u16(0);u32(ts(a.start||tStart));
+  // record
+  def(1,20,[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[3,1,U8],[4,1,U8],[5,4,U32],[6,2,U16],[7,2,U16]]);
+  for(const s of S){
+    u8(1);u32(ts(s.t));
+    if(s.lat!=null&&s.lon!=null){u32(Math.round(s.lat*sc)|0);u32(Math.round(s.lon*sc)|0);}else{u32(0x7FFFFFFF);u32(0x7FFFFFFF);}
+    u16(s.alt!=null?clamp(Math.round((s.alt+500)*5),0,65534):0xFFFF);
+    u8(s.hr!=null?clamp(Math.round(s.hr),0,254):0xFF);
+    u8(s.cad!=null?clamp(Math.round(s.cad),0,254):0xFF);
+    u32(Math.round((s.d||0)*100));
+    u16(s.spd!=null?clamp(Math.round(s.spd*1000),0,65534):0xFFFF);
+    u16(s.pw!=null?clamp(Math.round(s.pw),0,65534):0xFFFF);
+  }
+  // lap
+  const starts=(a.laps&&a.laps.length?a.laps.slice():[0]).filter((v,i,ar)=>v<S.length&&(i===0||v>ar[i-1]));
+  if(starts[0]!==0)starts.unshift(0);
+  def(2,19,[[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[254,2,U16]]);
+  starts.forEach((si,li)=>{
+    const ei=(li+1<starts.length?starts[li+1]:S.length)-1,s0=S[si],s1=S[ei];
+    u8(2);u32(ts(s1.t));u32(ts(s0.t));
+    u32(Math.round((s1.t-s0.t)));u32(Math.round(((s1.tm||0)-(s0.tm||0))*1000));
+    u32(Math.round(((s1.d||0)-(s0.d||0))*100));u16(li);
+  });
+  // session
+  def(3,18,[[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[5,1,E],[6,1,E],[25,2,U16],[26,2,U16],
+    [14,2,U16],[15,2,U16],[16,1,U8],[17,1,U8],[20,2,U16],[21,2,U16],[18,1,U8],[19,1,U8],[22,2,U16],[23,2,U16],[254,2,U16]]);
+  u8(3);u32(ts(tEnd));u32(ts(tStart));u32(Math.round(tEnd-tStart));u32(Math.round(sum.timer*1000));u32(Math.round(sum.dist*100));
+  u8(2);u8(0);u16(0);u16(starts.length);
+  u16(clamp(Math.round(sum.spdAvg*1000),0,65534));u16(clamp(Math.round(sum.spdMax*1000),0,65534));
+  u8(sum.hrAvg!=null?Math.round(sum.hrAvg):0xFF);u8(sum.hrMax!=null?sum.hrMax:0xFF);
+  u16(sum.pwAvg!=null?Math.round(sum.pwAvg):0xFFFF);u16(sum.pwMax!=null?sum.pwMax:0xFFFF);
+  u8(sum.cadAvg!=null?Math.round(sum.cadAvg):0xFF);u8(sum.cadMax!=null?sum.cadMax:0xFF);
+  u16(clamp(Math.round(sum.asc),0,65534));u16(clamp(Math.round(sum.desc),0,65534));u16(0);
+  // activity
+  def(4,34,[[253,4,U32],[1,2,U16],[2,1,E],[3,1,E],[4,1,E]]);
+  u8(4);u32(ts(tEnd));u16(1);u8(0);u8(26);u8(1);
+  const hdr=[14,0x20,2132&255,2132>>8];
+  const ds=B.length;hdr.push(ds&255,(ds>>8)&255,(ds>>16)&255,(ds>>>24)&255,0x2E,0x46,0x49,0x54);
+  let hc=0;hdr.forEach(b=>hc=crc16(hc,b));hdr.push(hc&255,hc>>8);
+  const all=hdr.concat(B);let fc=0;all.forEach(b=>fc=crc16(fc,b));all.push(fc&255,fc>>8);
+  return new Uint8Array(all);
+}
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ===== App ===== */
+const $=id=>document.getElementById(id);
+const esc=xmlEsc;
+const f1=(v,d=0)=>(v==null||!isFinite(v))?'--':v.toFixed(d);
+const hms=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0');};
+const km=m=>(m/1000).toFixed(2);
+function toast(t,ms=2500){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',ms);}
+
+/* --- IndexedDB --- */
+const DB={db:null,
+  open(){return new Promise((ok,err)=>{const r=indexedDB.open('radcomputer',1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('acts',{keyPath:'id'});d.createObjectStore('kv');};
+    r.onsuccess=()=>{DB.db=r.result;ok();};r.onerror=()=>err(r.error);});},
+  tx(st,mode,fn){return new Promise((ok,err)=>{const t=DB.db.transaction(st,mode);const rq=fn(t.objectStore(st));t.oncomplete=()=>ok(rq&&rq.result);t.onerror=()=>err(t.error);});},
+  put(st,v,k){return DB.tx(st,'readwrite',s=>k===undefined?s.put(v):s.put(v,k));},
+  get(st,k){return DB.tx(st,'readonly',s=>s.get(k));},
+  all(st){return DB.tx(st,'readonly',s=>s.getAll());},
+  del(st,k){return DB.tx(st,'readwrite',s=>s.delete(k));}
+};
+
+/* --- Zustand --- */
+const S={hr:null,hrAt:0,pw:null,pwAt:0,cad:null,spd:0,alt:null,pos:null,fix:null,acc:null,gpsAt:0,odo:0,rec:'idle'};
+const T={dist:0,timer:0,mov:0,asc:0,desc:0};
+let cfg=Object.assign({n:6,speak:true,tiles:['hr','pw','cad','spd','spd_avg','alt','dist','asc','desc','grade','pw_avg','hr_avg']},JSON.parse(localStorage.getItem('rc_cfg')||'{}'));
+const saveCfg=()=>localStorage.setItem('rc_cfg',JSON.stringify(cfg));
+let samples=[],laps=[0],act={id:null,start:0},pwBuf=[],altRef=null,altHist=[],lastTick=0,persisted=0,crankSt={};
+let hrS=0,hrN=0,pwS=0,pwN=0,cdS=0,cdN=0,hrM=0,pwM=0,spdM=0,lapStart={tm:0,d:0,idx:0};
+let R=null,CP={idx:null,off:false,key:'',warned:{},lastGlobal:0},wake=null;
+
+/* --- Datenfelder --- */
+const lapAvg=k=>{let s=0,c=0;for(let i=lapStart.idx;i<samples.length;i++){const v=samples[i][k];if(v!=null){s+=v;c++;}}return c?s/c:null;};
+const pwRoll=n=>{if(!pwBuf.length)return null;const a=pwBuf.slice(-n);return a.reduce((x,y)=>x+y,0)/a.length;};
+function liveGrade(){
+  if(R&&CP.idx!=null&&!CP.off)return slopeAt(R.pts,CP.idx,5);
+  if(altHist.length<2)return null;const e=altHist[altHist.length-1];
+  let b=null;for(let i=altHist.length-1;i>=0;i--){if(e.o-altHist[i].o>=100){b=altHist[i];break;}}
+  if(!b)return null;return (e.a-b.a)/(e.o-b.o)*100;
+}
+const FIELDS={
+  hr:{l:'Puls',u:'bpm',f:()=>f1(S.hr)},
+  hr_avg:{l:'Ø Puls',u:'bpm',f:()=>f1(hrN?hrS/hrN:null)},
+  hr_max:{l:'Max Puls',u:'bpm',f:()=>f1(hrN?hrM:null)},
+  pw:{l:'Leistung',u:'W',f:()=>f1(S.pw)},
+  pw3:{l:'Leistung 3 s',u:'W',f:()=>f1(pwRoll(3))},
+  pw10:{l:'Leistung 10 s',u:'W',f:()=>f1(pwRoll(10))},
+  pw30:{l:'Leistung 30 s',u:'W',f:()=>f1(pwRoll(30))},
+  pw_avg:{l:'Ø Leistung',u:'W',f:()=>f1(pwN?pwS/pwN:null)},
+  pw_max:{l:'Max Leistung',u:'W',f:()=>f1(pwN?pwM:null)},
+  cad:{l:'Kadenz',u:'U/min',f:()=>f1(S.cad)},
+  cad_avg:{l:'Ø Kadenz',u:'U/min',f:()=>f1(cdN?cdS/cdN:null)},
+  spd:{l:'Geschwindigkeit',u:'km/h',f:()=>f1(S.spd*3.6,1)},
+  spd_avg:{l:'Ø Geschwindigkeit',u:'km/h',f:()=>f1(T.mov>0?T.dist/T.mov*3.6:null,1)},
+  spd_max:{l:'Max Geschwindigkeit',u:'km/h',f:()=>f1(spdM*3.6,1)},
+  dist:{l:'Distanz',u:'km',f:()=>km(T.dist)},
+  alt:{l:'Höhe',u:'m',f:()=>f1(S.alt)},
+  asc:{l:'Höhenmeter ↑',u:'m',f:()=>f1(T.asc)},
+  desc:{l:'Höhenmeter ↓',u:'m',f:()=>f1(T.desc)},
+  grade:{l:'Steigung',u:'%',f:()=>f1(liveGrade(),1)},
+  time:{l:'Zeit',u:'',f:()=>hms(T.timer)},
+  mov:{l:'Fahrzeit',u:'',f:()=>hms(T.mov)},
+  lap_time:{l:'Rundenzeit',u:'',f:()=>hms(T.timer-lapStart.tm)},
+  lap_dist:{l:'Rundendistanz',u:'km',f:()=>km(T.dist-lapStart.d)},
+  lap_pw:{l:'Ø Leistung Runde',u:'W',f:()=>f1(lapAvg('pw'))},
+  lap_hr:{l:'Ø Puls Runde',u:'bpm',f:()=>f1(lapAvg('hr'))},
+  clock:{l:'Uhrzeit',u:'',f:()=>new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
+};
+function buildTiles(){
+  const el=$('tiles');el.innerHTML='';
+  for(let i=0;i<cfg.n;i++){
+    const k=cfg.tiles[i]||'time',d=document.createElement('div');d.className='tile';d.dataset.i=i;
+    d.innerHTML='<div class="l"></div><div class="v">--</div><div class="u"></div>';
+    d.onclick=()=>{if(!$('view-live').classList.contains('edit'))return;pickField(i);};
+    el.appendChild(d);
+  }
+}
+function renderTiles(){
+  document.querySelectorAll('.tile').forEach(d=>{
+    const F=FIELDS[cfg.tiles[+d.dataset.i]]||FIELDS.time;
+    d.children[0].textContent=F.l;d.children[1].textContent=F.f();d.children[2].textContent=F.u;
+  });
+  $('timer').textContent=hms(T.timer);
+  $('state').textContent={idle:'Bereit',run:'Aufzeichnung läuft',pause:'Pausiert'}[S.rec];
+  $('bStart').textContent=S.rec==='run'?'Pause':(S.rec==='pause'?'Weiter':'Start');
+  $('bStart').className='btn '+(S.rec==='run'?'':'go');
+  $('bLap').disabled=$('bStop').disabled=S.rec==='idle';
+}
+function pickField(i){
+  const b=$('modalBox');b.innerHTML='';
+  Object.keys(FIELDS).forEach(k=>{const d=document.createElement('div');d.textContent=FIELDS[k].l+(FIELDS[k].u?' ('+FIELDS[k].u+')':'');
+    if(cfg.tiles[i]===k)d.style.color='#4fc3f7';
+    d.onclick=()=>{cfg.tiles[i]=k;saveCfg();$('modal').style.display='none';};b.appendChild(d);});
+  $('modal').style.display='flex';
+}
+$('modal').onclick=e=>{if(e.target.id==='modal')$('modal').style.display='none';};
+$('bEdit').onclick=()=>{const v=$('view-live');v.classList.toggle('edit');$('bEdit').textContent=v.classList.contains('edit')?'Fertig':'Felder';};
+
+/* --- Bluetooth --- */
+const SENS={hr:{svc:'heart_rate',chr:'heart_rate_measurement',dev:null,st:'none',bat:null,manual:false,tries:0},
+            pw:{svc:'cycling_power',chr:'cycling_power_measurement',dev:null,st:'none',bat:null,manual:false,tries:0}};
+const hasBT=!!navigator.bluetooth;
+async function btConnect(kind){
+  if(!hasBT){toast('Kein Web Bluetooth – bitte Bluefy nutzen');return;}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SENS[kind].svc]}],optionalServices:['battery_service']});
+    localStorage.setItem('rc_dev_'+kind,dev.id);
+    btAttach(kind,dev);
+  }catch(e){if(e.name!=='NotFoundError')toast('Verbindung fehlgeschlagen: '+e.message);}
+}
+function btAttach(kind,dev){
+  const s=SENS[kind];s.dev=dev;s.manual=false;s.tries=0;
+  dev.addEventListener('gattserverdisconnected',()=>{
+    if(s.manual){s.st='none';}else{s.st='lost';setTimeout(()=>btOpen(kind),1500);}
+    if(kind==='hr')S.hr=null;else{S.pw=null;S.cad=null;}
+    renderDev();
+  });
+  btOpen(kind);
+}
+async function btOpen(kind){
+  const s=SENS[kind];if(!s.dev||s.manual)return;
+  s.st='connecting';renderDev();
+  try{
+    const srv=await s.dev.gatt.connect();
+    const svc=await srv.getPrimaryService(s.svc);
+    const ch=await svc.getCharacteristic(s.chr);
+    ch.addEventListener('characteristicvaluechanged',e=>{kind==='hr'?onHR(e.target.value):onPW(e.target.value);});
+    await ch.startNotifications();
+    s.st='connected';s.tries=0;
+    try{const bs=await srv.getPrimaryService('battery_service');const bc=await bs.getCharacteristic('battery_level');
+      const rd=async()=>{s.bat=(await bc.readValue()).getUint8(0);renderDev();};await rd();
+      try{await bc.startNotifications();bc.addEventListener('characteristicvaluechanged',e=>{s.bat=e.target.value.getUint8(0);renderDev();});}catch(_){}}catch(_){}
+  }catch(e){
+    s.st='lost';s.tries++;
+    if(!s.manual)setTimeout(()=>btOpen(kind),Math.min(10000,2000+s.tries*1500));
+  }
+  renderDev();
+}
+function btDisconnect(kind){const s=SENS[kind];s.manual=true;if(s.dev&&s.dev.gatt.connected)s.dev.gatt.disconnect();s.st='none';if(kind==='hr')S.hr=null;else{S.pw=null;S.cad=null;}renderDev();}
+async function btRestore(){
+  if(!hasBT||!navigator.bluetooth.getDevices)return;
+  try{const ds=await navigator.bluetooth.getDevices();
+    for(const k of ['hr','pw']){const id=localStorage.getItem('rc_dev_'+k);const d=ds.find(x=>x.id===id);if(d)btAttach(k,d);}}catch(_){}
+}
+function onHR(dv){S.hr=parseHRData(dv);S.hrAt=Date.now();}
+function onPW(dv){
+  const r=parsePowerData(dv);S.pw=r.power<0?0:r.power;S.pwAt=Date.now();
+  if(r.crank){const c=crankCadence(crankSt,r.crank,Date.now());if(c!=null)S.cad=c;}
+}
+function renderDev(){
+  const names={none:'Nicht verbunden',connecting:'Verbinde …',connected:'Verbunden',lost:'Verbindung verloren, versuche erneut …'};
+  const cls={none:'',connecting:'wait',connected:'ok',lost:'bad'};
+  ['hr','pw'].forEach(k=>{
+    const s=SENS[k];
+    $(k==='hr'?'devHr':'devPw').innerHTML='<div class="row"><span><span class="dot '+cls[s.st]+'" style="display:inline-block"></span> '+esc(s.dev?s.dev.name||'Gerät':'—')+'</span><span class="muted">'+names[s.st]+(s.bat!=null?' · Akku '+s.bat+' %':'')+'</span></div>'+
+      '<div class="btns"><button class="btn pri" data-a="c" data-k="'+k+'">'+(s.dev?'Anderes Gerät':'Verbinden')+'</button>'+(s.st!=='none'?'<button class="btn" data-a="d" data-k="'+k+'">Trennen</button>':'')+'</div>';
+    const t=k==='hr'?'dHr':'dPw';$(t).className='dot '+cls[s.st];
+  });
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;b.dataset.a==='c'?btConnect(b.dataset.k):btDisconnect(b.dataset.k);});
+
+/* --- GPS --- */
+function startGPS(){
+  if(!navigator.geolocation){$('tGps').textContent='kein GPS';return;}
+  navigator.geolocation.watchPosition(onPos,e=>{$('dGps').className='dot bad';$('tGps').textContent=e.code===1?'GPS verweigert':'GPS Fehler';},{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+}
+function onPos(p){
+  const c=p.coords,now=Date.now();S.acc=c.accuracy;S.gpsAt=now;
+  if(c.accuracy>40)return;
+  const fix={lat:c.latitude,lon:c.longitude};
+  let v=c.speed;if(v==null||isNaN(v))v=S.pos?haversine(S.pos,fix)/Math.max(0.5,(now-S.posT)/1000):0;
+  if(v<0.6)v=0;S.spd=0.5*S.spd+0.5*v;if(S.spd<0.3)S.spd=0;
+  S.pos=fix;S.posT=now;
+  if(c.altitude!=null&&(c.altitudeAccuracy==null||c.altitudeAccuracy<=30))S.alt=S.alt==null?c.altitude:S.alt+0.3*(c.altitude-S.alt);
+  if(!S.fix)S.fix=fix;
+  const st=haversine(S.fix,fix);
+  if(st>=200){S.fix=fix;}
+  else if(st>=2&&(v>0||st>8)){
+    S.odo+=st;S.fix=fix;
+    if(S.rec==='run'){T.dist+=st;if(S.spd>spdM)spdM=S.spd;}
+    if(S.alt!=null){altHist.push({o:S.odo,a:S.alt});while(altHist.length>2&&S.odo-altHist[0].o>400)altHist.shift();}
+  }
+  if(S.rec==='run'&&S.alt!=null){
+    if(altRef==null)altRef=S.alt;const df=S.alt-altRef;
+    if(df>=3){T.asc+=df;altRef=S.alt;}else if(df<=-3){T.desc-=df;altRef=S.alt;}
+  }
+  if(R)cpMatch(fix);
+  mapUpdate();
+}
+
+/* --- Aufzeichnung --- */
+const uid=()=>Date.now().toString(36);
+async function startRec(){
+  if(S.rec==='idle'){
+    act={id:uid(),start:Date.now()};samples=[];laps=[0];persisted=0;
+    Object.assign(T,{dist:0,timer:0,mov:0,asc:0,desc:0});hrS=hrN=pwS=pwN=cdS=cdN=hrM=pwM=spdM=0;altRef=null;pwBuf=[];
+    lapStart={tm:0,d:0,idx:0};track=[];
+  }
+  S.rec='run';lastTick=Date.now();
+  try{speechSynthesis.speak(new SpeechSynthesisUtterance(''));}catch(_){}
+  getWake();renderTiles();
+}
+function pauseRec(){S.rec='pause';persist();renderTiles();}
+function lapRec(){laps.push(samples.length);lapStart={tm:T.timer,d:T.dist,idx:samples.length};toast('Runde '+laps.length+' gestartet');}
+async function stopRec(){
+  if(!confirm('Aktivität beenden und speichern?'))return;
+  const was=S.rec;S.rec='idle';
+  if(samples.length<5||T.timer<10){if(confirm('Aktivität ist sehr kurz. Verwerfen?')){await clearCur();renderTiles();return;}}
+  const a={id:act.id,start:act.start,name:defaultName(act.start),notes:'',rpe:null,samples,laps,
+    tot:{dist:T.dist,timer:T.timer,mov:T.mov,asc:T.asc,desc:T.desc,elapsed:(samples[samples.length-1].t-act.start)/1000}};
+  await DB.put('acts',a);await clearCur();releaseWake();
+  samples=[];renderTiles();toast('Aktivität gespeichert');renderHist();
+}
+const defaultName=t=>{const d=new Date(t),h=d.getHours();return (h<11?'Morgen':h<14?'Mittag':h<18?'Nachmittag':'Abend')+'sfahrt';};
+function tick(){
+  const now=Date.now();
+  if(S.hr!=null&&now-S.hrAt>8000)S.hr=null;
+  if(S.pw!=null&&now-S.pwAt>5000){S.pw=null;S.cad=null;}
+  if(crankSt.init&&S.cad&&now-crankSt.at>2500)S.cad=0;
+  const gpsFresh=now-S.gpsAt<6000&&S.pos;
+  $('dGps').className='dot '+(!S.gpsAt?'wait':(gpsFresh&&S.acc<=40?'ok':'bad'));
+  $('tGps').textContent=S.gpsAt?('GPS ±'+Math.round(S.acc)+' m'):'GPS …';
+  if(!gpsFresh)S.spd=0;
+  if(S.rec==='run'){
+    const dt=Math.min(3600,(now-lastTick)/1000);
+    T.timer+=dt;
+    const moving=S.spd>=1||(!gpsFresh&&((S.pw||0)>0||(S.cad||0)>0));
+    if(moving)T.mov+=dt;
+    pwBuf.push(S.pw||0);if(pwBuf.length>30)pwBuf.shift();
+    if(S.hr!=null){hrS+=S.hr;hrN++;if(S.hr>hrM)hrM=S.hr;}
+    if(S.pw!=null){pwS+=S.pw;pwN++;if(S.pw>pwM)pwM=S.pw;}
+    if(S.cad>0){cdS+=S.cad;cdN++;}
+    const smp={t:now,lat:gpsFresh?S.pos.lat:null,lon:gpsFresh?S.pos.lon:null,alt:S.alt!=null?Math.round(S.alt*10)/10:null,
+      spd:Math.round(S.spd*100)/100,hr:S.hr,pw:S.pw,cad:S.cad,d:Math.round(T.dist*10)/10,tm:Math.round(T.timer*10)/10};
+    samples.push(smp);
+    if(smp.lat!=null)track.push([smp.lat,smp.lon]);
+    if(samples.length%10===0)persist();
+  }
+  lastTick=now;renderTiles();renderCP();
+}
+let track=[];
+async function persist(){
+  try{
+    await DB.put('kv',{id:act.id,start:act.start,laps,tot:{...T}},'cur_meta');
+    const last=Math.floor((samples.length-1)/300);
+    for(let c=persisted;c<=last;c++)await DB.put('kv',samples.slice(c*300,c*300+300),'cur_'+c);
+    persisted=last;
+  }catch(_){}
+}
+async function clearCur(){
+  const keys=['cur_meta'];for(let c=0;c<400;c++)keys.push('cur_'+c);
+  for(const k of keys){const v=await DB.get('kv',k);if(v===undefined&&k!=='cur_meta')break;await DB.del('kv',k);}
+}
+async function recover(){
+  const m=await DB.get('kv','cur_meta');if(!m)return;
+  let all=[];for(let c=0;c<400;c++){const ch=await DB.get('kv','cur_'+c);if(!ch)break;all=all.concat(ch);}
+  if(all.length<5){await clearCur();return;}
+  if(confirm('Eine nicht beendete Aktivität vom '+new Date(m.start).toLocaleString('de-DE')+' wurde gefunden ('+hms(m.tot.timer)+', '+km(m.tot.dist)+' km). Wiederherstellen und speichern?')){
+    const a={id:m.id,start:m.start,name:defaultName(m.start)+' (wiederhergestellt)',notes:'',rpe:null,samples:all,laps:m.laps,
+      tot:{...m.tot,elapsed:(all[all.length-1].t-m.start)/1000}};
+    await DB.put('acts',a);toast('Aktivität wiederhergestellt');
+  }
+  await clearCur();
+}
+async function getWake(){try{if('wakeLock'in navigator)wake=await navigator.wakeLock.request('screen');}catch(_){}}
+function releaseWake(){try{wake&&wake.release();}catch(_){}wake=null;}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.rec==='run')getWake();});
+$('bStart').onclick=()=>{S.rec==='run'?pauseRec():startRec();};
+$('bLap').onclick=lapRec;$('bStop').onclick=stopRec;
+window.addEventListener('beforeunload',e=>{if(S.rec!=='idle'){e.preventDefault();e.returnValue='';}});
+
+/* --- ClimbPro --- */
+const GC=g=>g<3?'#43a047':g<6?'#c0ca33':g<9?'#fb8c00':g<12?'#e53935':'#8e24aa';
+function speak(t){if(!cfg.speak)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';speechSynthesis.speak(u);}catch(_){}}
+async function loadRoute(text,name){
+  const g=parseGPX(text);
+  R=buildRoute(g.pts,name||g.name);
+  CP={idx:null,off:false,key:'',warned:{},lastGlobal:0};
+  await DB.put('kv',{name:R.name,text},'route');
+  renderClimbTab();mapRoute();
+}
+async function restoreRoute(){
+  const r=await DB.get('kv','route');if(!r)return;
+  try{const g=parseGPX(r.text);R=buildRoute(g.pts,r.name);}catch(_){}
+}
+$('gpxIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{await loadRoute(await f.text(),f.name.replace(/\.[^.]+$/,''));toast('Route geladen: '+R.climbs.length+' Anstiege');}
+  catch(err){toast('GPX-Fehler: '+err.message,4000);}
+  e.target.value='';
+};
+$('bRouteDel').onclick=async()=>{R=null;CP={idx:null,off:false,key:'',warned:{},lastGlobal:0};await DB.del('kv','route');renderClimbTab();mapRoute();};
+function cpMatch(fix){
+  const P=R.pts,n=P.length,kx=Math.cos(fix.lat*Math.PI/180);
+  const dist=i=>{const dx=(P[i].lon-fix.lon)*kx*111320,dy=(P[i].lat-fix.lat)*111320;return Math.hypot(dx,dy);};
+  const search=(lo,hi)=>{let b=-1,bd=1e9;for(let i=lo;i<=hi;i++){const d=dist(i);if(d<bd){bd=d;b=i;}}return [b,bd];};
+  let r;
+  if(CP.idx!=null){r=search(Math.max(0,CP.idx-10),Math.min(n-1,CP.idx+60));if(r[1]<=40){CP.idx=r[0];CP.off=false;return;}}
+  if(CP.idx==null||Date.now()-CP.lastGlobal>5000){CP.lastGlobal=Date.now();r=search(0,n-1);if(r[1]<=40){CP.idx=r[0];CP.off=false;return;}}
+  CP.off=true;
+}
+function cpCompute(){
+  if(!R||!R.climbs.length&&!R.hasEle)return null;
+  if(CP.idx==null)return {st:CP.off?'off':'wait'};
+  if(CP.off)return {st:'off'};
+  const P=R.pts,i=CP.idx,d=P[i].d;
+  for(let k=0;k<R.climbs.length;k++){const c=R.climbs[k];
+    if(d>=c.ds&&d<=c.de)return {st:'on',k,c,d,rem:c.de-d,remAsc:Math.max(0,P[c.e].e-P[i].e),g:slopeAt(P,i,5)};}
+  const k=R.climbs.findIndex(c=>c.ds>d);
+  if(k>=0)return {st:'next',k,c:R.climbs[k],to:R.climbs[k].ds-d,d};
+  return {st:'done',d};
+}
+function cpAnnounce(s){
+  if(!s)return;const key=s.st+(s.k!=null?s.k:'');
+  if(key!==CP.key){
+    if(s.st==='on')speak('Anstieg '+(s.k+1)+' von '+R.climbs.length+'. '+(s.c.len/1000).toFixed(1).replace('.',',')+' Kilometer, durchschnittlich '+s.c.grade.toFixed(0)+' Prozent.');
+    else if(CP.key.startsWith('on'))speak('Anstieg geschafft.');
+    CP.key=key;
+  }
+  if(s.st==='next'&&s.to<=500&&!CP.warned[s.k]){CP.warned[s.k]=1;speak('Anstieg in 500 Metern.');}
+}
+function cpHTML(s,big){
+  const N=R.climbs.length;
+  if(!s)return '';
+  if(s.st==='wait')return '<div class="t">ClimbPro · Warte auf Position auf der Route …</div>';
+  if(s.st==='off')return '<div class="t">ClimbPro · Abseits der Route</div>';
+  if(s.st==='done')return '<div class="t">ClimbPro · Keine Anstiege mehr auf der Route</div>';
+  const c=s.c,kmf=m=>(m/1000).toFixed(m<10000?2:1);
+  if(s.st==='next')return '<div class="t">Nächster Anstieg '+(s.k+1)+'/'+N+' in '+(s.to<1000?Math.round(s.to)+' m':kmf(s.to)+' km')+'</div>'+
+    '<div class="s"><span><b>'+kmf(c.len)+'</b> km</span><span><b>'+Math.round(c.gain)+'</b> m ↑</span><span>Ø <b>'+c.grade.toFixed(1)+'</b> %</span><span>max <b>'+c.maxGrade.toFixed(0)+'</b> %</span></div><canvas class="prof" data-k="'+s.k+'"></canvas>';
+  return '<div class="t" style="color:'+GC(s.g)+'">Anstieg '+(s.k+1)+'/'+N+' · jetzt '+f1(s.g,1)+' %</div>'+
+    '<div class="s"><span>noch <b>'+(s.rem<1000?Math.round(s.rem)+'</b> m':kmf(s.rem)+'</b> km')+'</span><span><b>'+Math.round(s.remAsc)+'</b> m ↑ übrig</span><span>Ø <b>'+c.grade.toFixed(1)+'</b> %</span></div><canvas class="prof" data-k="'+s.k+'" data-m="'+s.d+'"></canvas>';
+}
+let cpLast='';
+function renderCP(){
+  const el=$('cp');
+  if(!R){el.style.display='none';return;}
+  const s=cpCompute();cpAnnounce(s);
+  el.style.display='block';
+  const h=cpHTML(s,false);
+  if(h!==cpLast){el.innerHTML=h;cpLast=h;}
+  const cv=el.querySelector('canvas');
+  if(cv){const c=R.climbs[+cv.dataset.k];drawProfile(cv,R,c.ds,c.de,cv.dataset.m!=null?+cv.dataset.m:null);}
+  if($('view-climb').classList.contains('on'))renderClimbTab();
+}
+function drawProfile(cv,R,d0,d1,mk){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+  cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+  const P=R.pts,i0=Math.max(0,Math.floor(d0/10)),i1=Math.min(P.length-1,Math.ceil(d1/10));
+  let mn=1e9,mx=-1e9;for(let i=i0;i<=i1;i++){mn=Math.min(mn,P[i].e);mx=Math.max(mx,P[i].e);}
+  if(mx-mn<30){const m=(mx+mn)/2;mn=m-15;mx=m+15;}
+  const X=d=>(d-d0)/(d1-d0)*w,Y=e=>h-3-(e-mn)/(mx-mn)*(h-8);
+  for(let i=i0;i<i1;i++){const a=P[i],b=P[i+1];
+    g.fillStyle=a.c?GC(slopeAt(P,i,3)):'#4a5663';
+    g.beginPath();g.moveTo(X(a.d),h);g.lineTo(X(a.d),Y(a.e));g.lineTo(X(b.d)+0.6,Y(b.e));g.lineTo(X(b.d)+0.6,h);g.fill();}
+  if(mk!=null){const x=X(mk);g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();}
+}
+function renderClimbTab(){
+  const el=$('climbBody');
+  if(!R){el.innerHTML='<div class="card muted">Noch keine Route geladen.</div>';return;}
+  if(!R.hasEle){el.innerHTML='<div class="warn">Die GPX-Datei enthält keine Höhendaten, ClimbPro ist deshalb nicht möglich.</div>';return;}
+  const s=cpCompute();
+  let h='<div class="card"><h3>'+esc(R.name)+'</h3><div class="grid3"><div><div class="k">Länge</div><div class="x">'+km(R.total)+' km</div></div><div><div class="k">Anstieg</div><div class="x">'+Math.round(R.asc)+' m</div></div><div><div class="k">Anstiege</div><div class="x">'+R.climbs.length+'</div></div></div></div>';
+  h+='<div class="card" id="cpBig">'+cpHTML(s,true)+'</div>';
+  h+='<div class="card"><h3>Streckenprofil</h3><canvas class="chart" id="routeProf" style="height:90px"></canvas></div>';
+  h+='<div class="card"><h3>Anstiege</h3>';
+  R.climbs.forEach((c,k)=>{
+    const st=s&&s.d!=null?(s.d>c.de?'✓ ':(s.st==='on'&&s.k===k?'▶ ':'')):'';
+    h+='<div class="row"><span>'+st+(k+1)+'. bei km '+(c.ds/1000).toFixed(1)+'</span><span class="muted">'+(c.len/1000).toFixed(2)+' km · '+Math.round(c.gain)+' m · Ø '+c.grade.toFixed(1)+' % · max '+c.maxGrade.toFixed(0)+' %</span></div>';});
+  if(!R.climbs.length)h+='<div class="muted">Keine Anstiege (≥ 500 m und ≥ 3 %) gefunden.</div>';
+  el.innerHTML=h+'</div>';
+  const rp=$('routeProf');if(rp)drawProfile(rp,R,0,R.total,CP.idx!=null&&!CP.off?R.pts[CP.idx].d:null);
+  const cv=el.querySelector('#cpBig canvas');if(cv){const c=R.climbs[+cv.dataset.k];cv.style.height='90px';drawProfile(cv,R,c.ds,c.de,cv.dataset.m!=null?+cv.dataset.m:null);}
+}
+
+/* --- Karte --- */
+let map=null,posMk=null,trkLine=null,rtLine=null,follow=true;
+function initMap(){
+  if(map||typeof L==='undefined'){if(!map&&typeof L==='undefined')$('map').innerHTML='<div class="warn">Karte konnte nicht geladen werden (Internet nötig).</div>';return;}
+  map=L.map('map',{zoomControl:false}).setView([48.14,11.58],13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  trkLine=L.polyline([],{color:'#29b6f6',weight:5}).addTo(map);
+  posMk=L.circleMarker([0,0],{radius:8,color:'#fff',fillColor:'#ff5252',fillOpacity:1,weight:3});
+  map.on('dragstart',()=>follow=false);
+  const ctl=L.control({position:'topright'});
+  ctl.onAdd=()=>{const b=L.DomUtil.create('button','btn small');b.textContent='◎';b.onclick=ev=>{L.DomEvent.stopPropagation(ev);follow=true;mapUpdate();};return b;};
+  ctl.addTo(map);mapRoute();
+}
+function mapRoute(){
+  if(!map)return;if(rtLine){map.removeLayer(rtLine);rtLine=null;}
+  if(R){rtLine=L.polyline(R.pts.filter((_,i)=>i%3===0).map(p=>[p.lat,p.lon]),{color:'#ab47bc',weight:4,opacity:.7}).addTo(map);if(!S.pos)map.fitBounds(rtLine.getBounds());}
+}
+function mapUpdate(){
+  if(!map||!$('view-map').classList.contains('on'))return;
+  if(trkLine)trkLine.setLatLngs(track);
+  if(S.pos){posMk.setLatLng([S.pos.lat,S.pos.lon]);if(!map.hasLayer(posMk))posMk.addTo(map);if(follow)map.setView([S.pos.lat,S.pos.lon],Math.max(map.getZoom(),15));}
+}
+
+/* --- Verlauf --- */
+async function renderHist(){
+  const all=(await DB.all('acts')).sort((a,b)=>b.start-a.start);
+  const el=$('histBody');
+  if(!all.length){el.innerHTML='<div class="card muted">Noch keine Aktivitäten.</div>';return;}
+  el.innerHTML=all.map(a=>{const s=summarize(a);
+    return '<div class="it" data-id="'+a.id+'"><div class="a">'+esc(a.name)+'</div><div class="muted">'+new Date(a.start).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'</div>'+
+    '<div class="muted">'+km(s.dist)+' km · '+hms(s.timer)+' · '+Math.round(s.asc)+' m ↑'+(s.pwAvg!=null?' · Ø '+Math.round(s.pwAvg)+' W':'')+(s.hrAvg!=null?' · Ø '+Math.round(s.hrAvg)+' bpm':'')+'</div></div>';}).join('');
+  el.querySelectorAll('.it').forEach(d=>d.onclick=()=>openDetail(d.dataset.id));
+}
+let dmap=null;
+async function openDetail(id){
+  const a=await DB.get('acts',id),s=summarize(a),D=$('detail');
+  const cell=(k,x)=>'<div><div class="k">'+k+'</div><div class="x">'+x+'</div></div>';
+  D.innerHTML='<div class="btns" style="margin:0 0 8px"><button class="btn small" id="dBack">‹ Zurück</button></div>'+
+   '<input type="text" id="dName" value="'+esc(a.name)+'">'+
+   '<div class="muted" style="margin:6px 0">'+new Date(a.start).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short'})+'</div>'+
+   '<div class="grid3">'+cell('Distanz',km(s.dist)+' km')+cell('Zeit',hms(s.timer))+cell('Fahrzeit',hms(s.mov))+
+   cell('Ø Geschw.',f1(s.spdAvg*3.6,1)+' km/h')+cell('Max Geschw.',f1(s.spdMax*3.6,1))+cell('Höhenmeter',Math.round(s.asc)+' ↑ '+Math.round(s.desc)+' ↓')+
+   cell('Ø Leistung',f1(s.pwAvg)+' W')+cell('Max Leistung',f1(s.pwMax)+' W')+cell('Ø Kadenz',f1(s.cadAvg))+
+   cell('Ø Puls',f1(s.hrAvg))+cell('Max Puls',f1(s.hrMax))+cell('Runden',a.laps.length)+'</div>'+
+   '<div class="card"><h3>Karte</h3><div id="dmap" style="height:220px;border-radius:10px"></div></div>'+
+   [['alt','Höhe (m)','#8bc34a'],['spd','Geschwindigkeit (km/h)','#4fc3f7'],['pw','Leistung (W)','#ffb300'],['hr','Puls (bpm)','#ef5350'],['cad','Kadenz (U/min)','#ba68c8']].map(c=>'<div class="card"><h3>'+c[1]+'</h3><canvas class="chart" data-k="'+c[0]+'" data-c="'+c[2]+'"></canvas></div>').join('')+
+   '<div class="card"><h3>Empfinden und Notizen</h3><select id="dRpe"><option value="">Empfinden (RPE) –</option>'+[1,2,3,4,5,6,7,8,9,10].map(i=>'<option'+(a.rpe==i?' selected':'')+'>'+i+'</option>').join('')+'</select><textarea id="dNotes" rows="3" style="margin-top:8px" placeholder="Notizen">'+esc(a.notes)+'</textarea></div>'+
+   '<div class="btns"><button class="btn pri" id="dFit">FIT</button><button class="btn pri" id="dGpx">GPX</button><button class="btn stop" id="dDel">Löschen</button></div>';
+  D.style.display='block';D.scrollTop=0;
+  const close=async()=>{a.name=$('dName').value||a.name;a.notes=$('dNotes').value;a.rpe=$('dRpe').value||null;await DB.put('acts',a);if(dmap){dmap.remove();dmap=null;}D.style.display='none';renderHist();};
+  $('dBack').onclick=close;
+  const base='Ride_'+new Date(a.start).toISOString().slice(0,16).replace(/[-:]/g,'').replace('T','_');
+  $('dFit').onclick=()=>{try{shareFile(base+'.fit',buildFIT(a),'application/octet-stream');}catch(e){toast('FIT-Fehler: '+e.message);}};
+  $('dGpx').onclick=()=>shareFile(base+'.gpx',new TextEncoder().encode(buildGPX(a)),'application/gpx+xml');
+  $('dDel').onclick=async()=>{if(!confirm('Aktivität löschen?'))return;await DB.del('acts',a.id);if(dmap){dmap.remove();dmap=null;}D.style.display='none';renderHist();};
+  D.querySelectorAll('canvas.chart').forEach(cv=>drawChart(cv,a.samples,cv.dataset.k,cv.dataset.c));
+  const ll=a.samples.filter(x=>x.lat!=null).map(x=>[x.lat,x.lon]);
+  if(typeof L!=='undefined'&&ll.length>1){
+    dmap=L.map('dmap',{zoomControl:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(dmap);
+    const pl=L.polyline(ll,{color:'#ff5252',weight:4}).addTo(dmap);dmap.fitBounds(pl.getBounds(),{padding:[10,10]});
+  }else $('dmap').innerHTML='<div class="muted" style="padding:10px">Keine GPS-Daten</div>';
+}
+function drawChart(cv,S_,key,color){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;
+  const g=cv.getContext('2d');g.scale(dpr,dpr);
+  const n=S_.length,win=Math.max(1,Math.floor(n/250)),pts=[];
+  for(let i=0;i<n;i+=win){let s=0,c=0;for(let j=i;j<Math.min(n,i+win);j++){let v=S_[j][key];if(v!=null){if(key==='spd')v*=3.6;s+=v;c++;}}pts.push(c?s/c:null);}
+  const vals=pts.filter(v=>v!=null);if(!vals.length){g.fillStyle='#8aa0b6';g.fillText('Keine Daten',10,20);return;}
+  let mn=Math.min(...vals),mx=Math.max(...vals);if(key!=='alt')mn=Math.min(mn,0);if(mx-mn<1)mx=mn+1;
+  const X=i=>i/(pts.length-1||1)*w,Y=v=>h-14-(v-mn)/(mx-mn)*(h-22);
+  g.strokeStyle=color;g.fillStyle=color+'33';g.lineWidth=1.6;g.beginPath();let first=true,lx=0;
+  pts.forEach((v,i)=>{if(v==null){first=true;return;}if(first){g.moveTo(X(i),Y(v));first=false;}else g.lineTo(X(i),Y(v));lx=X(i);});
+  g.stroke();g.lineTo(lx,h-14);g.lineTo(0,h-14);g.fill();
+  g.fillStyle='#8aa0b6';g.font='11px sans-serif';g.fillText(Math.round(mx),2,10);g.fillText(Math.round(mn),2,h-16);
+  g.fillText(hms(S_[n-1].tm||0),w-40,h-2);g.fillText('0:00',2,h-2);
+}
+async function shareFile(name,bytes,type){
+  const file=new File([bytes],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return;}catch(e){if(e.name==='AbortError')return;}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},5000);
+}
+
+/* --- Navigation und Start --- */
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='view-'+b.dataset.v));
+  if(b.dataset.v==='map'){initMap();setTimeout(()=>{if(map){map.invalidateSize();mapUpdate();}},50);}
+  if(b.dataset.v==='climb')renderClimbTab();
+  if(b.dataset.v==='hist')renderHist();
+});
+$('sNum').value=cfg.n;$('sNum').onchange=e=>{cfg.n=+e.target.value;saveCfg();buildTiles();};
+$('sSpeak').checked=cfg.speak;$('sSpeak').onchange=e=>{cfg.speak=e.target.checked;saveCfg();};
+(async function init(){
+  if(!hasBT)$('btWarn').style.display='block';
+  buildTiles();renderDev();renderTiles();
+  try{await DB.open();await recover();await restoreRoute();renderClimbTab();renderHist();}catch(e){toast('Speicher nicht verfügbar: '+e.message,5000);}
+  startGPS();btRestore();
+  setInterval(tick,1000);
+})();
+</script>
+</body>
+</html>
